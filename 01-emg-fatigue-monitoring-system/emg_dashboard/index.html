@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>EMG Fatigue Monitor</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@3.9.1/dist/chart.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+            color: #e6e6f2;
+            min-height: 100vh;
+            padding: 10px;
+            overflow-x: hidden;
+        }
+        .container { max-width: 1400px; margin: 0 auto; }
+        .header {
+            background: rgba(255,255,255,0.08);
+            padding: 20px;
+            border-radius: 20px;
+            margin-bottom: 15px;
+            backdrop-filter: blur(20px);
+            box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+            border: 1px solid rgba(255,255,255,0.15);
+        }
+        .header h1 {
+            font-size: clamp(20px, 5vw, 28px);
+            background: linear-gradient(90deg, #4db3ff, #b84dff);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 8px;
+        }
+        .update-time { font-size: 12px; opacity: 0.7; }
+        .alert-fatigue {
+            background: linear-gradient(135deg, #ff4444, #cc0000);
+            padding: 25px;
+            border-radius: 20px;
+            text-align: center;
+            font-size: clamp(18px, 4vw, 24px);
+            font-weight: bold;
+            margin-bottom: 15px;
+            animation: pulse 1.5s infinite;
+            box-shadow: 0 0 30px rgba(255,68,68,0.5);
+            display: none;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.85; transform: scale(1.02); }
+        }
+        .status-section {
+            background: rgba(255,255,255,0.06);
+            padding: 15px;
+            border-radius: 15px;
+            margin-bottom: 15px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        .status-badge {
+            display: inline-block;
+            padding: 10px 20px;
+            border-radius: 25px;
+            font-size: clamp(12px, 3vw, 15px);
+            font-weight: bold;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+        }
+        .status-ok { background: linear-gradient(135deg, #2ecc71, #27ae60); }
+        .status-danger { background: linear-gradient(135deg, #e74c3c, #c0392b); }
+        .metric-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+            gap: 12px;
+            margin-bottom: 15px;
+        }
+        .metric-card {
+            background: linear-gradient(135deg, rgba(77,179,255,0.15), rgba(184,77,255,0.15));
+            padding: 20px 15px;
+            border-radius: 15px;
+            text-align: center;
+            border: 1px solid rgba(255,255,255,0.2);
+            backdrop-filter: blur(10px);
+            box-shadow: 0 4px 20px rgba(0,0,0,0.2);
+        }
+        .metric-label { 
+            font-size: 11px; 
+            text-transform: uppercase; 
+            opacity: 0.7; 
+            margin-bottom: 8px; 
+            letter-spacing: 1px;
+        }
+        .metric-value { 
+            font-size: clamp(24px, 6vw, 32px); 
+            font-weight: bold; 
+            background: linear-gradient(90deg, #4db3ff, #b84dff);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .metric-unit { font-size: 14px; opacity: 0.8; }
+        .chart-box {
+            background: rgba(255,255,255,0.05);
+            padding: 20px 15px;
+            border-radius: 15px;
+            margin-bottom: 15px;
+            border: 1px solid rgba(255,255,255,0.1);
+            box-shadow: 0 4px 20px rgba(0,0,0,0.2);
+        }
+        .chart-title {
+            font-size: 14px;
+            font-weight: bold;
+            margin-bottom: 15px;
+            opacity: 0.9;
+        }
+        .chart-container { height: 250px; position: relative; }
+        @media (min-width: 768px) {
+            .chart-container { height: 300px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>⚡ EMG Fatigue Monitor</h1>
+            <div class="update-time" id="updateTime">Connecting...</div>
+        </div>
+        
+        <div class="alert-fatigue" id="fatigueAlert">⚠️ FATIGUE DETECTED!</div>
+        
+        <div class="status-section">
+            <div style="text-align: center;">
+                <span id="statusBadge" class="status-badge status-ok">Initializing...</span>
+            </div>
+        </div>
+        
+        <div class="metric-grid">
+            <div class="metric-card">
+                <div class="metric-label">Baseline MDF</div>
+                <div class="metric-value">
+                    <span id="baseline">--</span>
+                    <span class="metric-unit">Hz</span>
+                </div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">Current MDF</div>
+                <div class="metric-value">
+                    <span id="currentMDF">--</span>
+                    <span class="metric-unit">Hz</span>
+                </div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">Change</div>
+                <div class="metric-value">
+                    <span id="change">--</span>
+                    <span class="metric-unit">%</span>
+                </div>
+            </div>
+        </div>
+        
+        <div class="chart-box">
+            <div class="chart-title">📈 Median Frequency (MDF) Evolution</div>
+            <div class="chart-container">
+                <canvas id="mdfChart"></canvas>
+            </div>
+        </div>
+        
+        <div class="chart-box">
+            <div class="chart-title">🌊 EMG Signal (Last 10s)</div>
+            <div class="chart-container">
+                <canvas id="emgChart"></canvas>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        const mdfChart = new Chart(document.getElementById("mdfChart"), {
+            type: "line",
+            data: {
+                labels: [],
+                datasets: [{
+                    label: "MDF (Hz)",
+                    data: [],
+                    borderColor: "#4db3ff",
+                    backgroundColor: "rgba(77, 179, 255, 0.2)",
+                    tension: 0.4,
+                    fill: true,
+                    borderWidth: 3
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    y: { 
+                        ticks: { color: "#e6e6f2", font: { size: 11 } }, 
+                        grid: { color: "rgba(255,255,255,0.1)" } 
+                    },
+                    x: { 
+                        ticks: { color: "#e6e6f2", font: { size: 10 }, maxRotation: 0 }, 
+                        grid: { color: "rgba(255,255,255,0.05)" } 
+                    }
+                }
+            }
+        });
+        
+        const emgChart = new Chart(document.getElementById("emgChart"), {
+            type: "line",
+            data: {
+                labels: [],
+                datasets: [{
+                    label: "EMG",
+                    data: [],
+                    borderColor: "#b84dff",
+                    borderWidth: 1.5,
+                    pointRadius: 0,
+                    tension: 0.2
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    y: { 
+                        ticks: { color: "#e6e6f2", font: { size: 11 } }, 
+                        grid: { color: "rgba(255,255,255,0.1)" } 
+                    },
+                    x: { 
+                        display: false 
+                    }
+                }
+            }
+        });
+        
+        async function updateDashboard() {
+            try {
+                const response = await fetch("data.json?t=" + Date.now());
+                const data = await response.json();
+                
+                document.getElementById("baseline").textContent = data.baseline.toFixed(1);
+                document.getElementById("currentMDF").textContent = data.current.toFixed(1);
+                document.getElementById("change").textContent = data.change.toFixed(1);
+                
+                const badge = document.getElementById("statusBadge");
+                badge.textContent = data.status;
+                badge.className = "status-badge " + (data.fatigue ? "status-danger" : "status-ok");
+                
+                document.getElementById("fatigueAlert").style.display = data.fatigue ? "block" : "none";
+                
+                // Update MDF chart
+                if (data.time && data.mdf) {
+                    mdfChart.data.labels = data.time.map(t => t.toFixed(1) + "s");
+                    mdfChart.data.datasets[0].data = data.mdf;
+                    mdfChart.update("none");
+                }
+                
+                // Update EMG chart
+                if (data.emg) {
+                    const labels = Array.from({length: data.emg.length}, (_, i) => i);
+                    emgChart.data.labels = labels;
+                    emgChart.data.datasets[0].data = data.emg;
+                    emgChart.update("none");
+                }
+                
+                document.getElementById("updateTime").textContent = "Last update: " + new Date().toLocaleTimeString();
+            } catch (error) {
+                console.error("Update error:", error);
+                document.getElementById("updateTime").textContent = "Connection lost... retrying";
+            }
+        }
+        
+        setInterval(updateDashboard, 1000);
+        updateDashboard();
+    </script>
+</body>
+</html>
